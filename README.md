@@ -1,1 +1,277 @@
-# DriverBuddies
+# RoadComms
+
+Group voice chat for people driving or riding together. Friends join a **ride**, talk to each other hands-free, and keep listening to their own music. A shared map warns the group when someone falls behind.
+
+**Audience:** car drivers *and* motorcyclists. Motorcyclists are covered with helmet intercoms and handlebar remotes; see 2.
+
+> Status: planning. iOS first (native Swift / SwiftUI). Android later as a separate app.
+
+---
+
+## 1. Core ideas
+
+- **Rides are one-off sessions.** A ride is created for one drive and ends when the leader ends it, or when everyone has left. Recent rides can be restarted with the same friends in one tap.
+- **Music keeps playing.** Voice is mixed on top of the user's music app (Spotify, Apple Music, …). With optional **ducking**, the music volume is lowered while someone talks, instead of stopping.
+- **Talk your way.** Each user chooses for themselves:
+  - **Push-to-talk:** the mic is only open while the talk button (or a mapped headset/steering-wheel button) is held.
+  - **Always on:** an open mic, with voice detection, so silence is not transmitted.
+- **Nobody gets lost.** The map shows every member. Anyone outside the fall-behind radius around the leader triggers an alert, and sees the leader's route so they can catch up.
+
+---
+
+## 2. Voice and audio routing
+
+The app picks the best audio route automatically (**Auto**, the default). The user can override it in Settings.
+
+| Connected device | What the app does | Trade-off |
+| :--- | :--- | :--- |
+| **Bluetooth with mic** (headset, car hands-free, helmet intercom) | **Phone mic mode (default):** music and voices play over high-quality Bluetooth A2DP, and the phone's own mic records. | Full music quality. The phone mic is farther away and picks up road noise. |
+| | **Headset mic mode (HFP):** the device's own mic records. | Better voice pickup, but Bluetooth switches to call mode: music quality drops while the mic is in use, and switching takes about 0.5–1 s. |
+| **Bluetooth without mic** (speaker, some car stereos) | Music and voices over A2DP, phone mic records. | No conflict. |
+| **Wired** (AUX, USB, headphones) | Normal playback and recording. | No limitations. |
+| **CarPlay** (later version) | Audio goes through CarPlay. Wired CarPlay uses USB; wireless CarPlay uses Bluetooth for pairing and Wi-Fi for audio. | A CarPlay screen needs a special entitlement from Apple, so it is not in v1. |
+
+**Known risk: your music getting into the voice chat.** Echo cancellation removes only the audio the app plays itself (your friends' voices), not other apps' music. In phone mic mode, music from the car speakers can be picked up and sent to the group. Mitigations:
+- Push-to-talk is the recommended default.
+- Ducking lowers the music while you talk.
+- Noise suppression and voice detection in always-on mode.
+- To be measured in a real car during the first prototype (v0.1).
+
+**Motorcycles:**
+- The phone is in a pocket or tank bag, and wind noise is extreme, so the phone mic can't be used. A helmet intercom (Bluetooth headset) means **headset mic mode (HFP)**, and music quality drops while the mic is open.
+- The motorcycle default is therefore **always on with voice detection**, so the mic is open only while someone speaks. Push-to-talk can be mapped to a handlebar or intercom button.
+- At first launch the user picks a profile, **Car** or **Motorcycle**, which sets these defaults. It can be changed in Settings.
+
+**Road and wind noise:** how much noise the phone mic and helmet mics pick up will be measured in the v0.1 test. That test decides the default mic mode for cars.
+
+**Background:** voice and location must keep working with the screen locked or while another app (e.g. navigation) is in front. This needs the iOS background audio and location modes. Apple's PushToTalk framework will be evaluated; it is unknown whether it allows music to keep playing.
+
+---
+
+## 3. Map and fall-behind alerts
+
+- The **fall-behind radius** is a circle around the leader. The default is 150 m and the range is 50–1000 m, set in Settings.
+- When a member leaves the radius:
+  - The members still inside get an optional sound alert: "Dani fell behind".
+  - The member who fell behind sees the leader's route trail on their map until they are back inside.
+- **Edge cases:**
+  - *Member ahead of the leader:* the distance is measured along the leader's recent route where possible, so a member ahead is not reported as "behind". The first version may use straight-line distance with this as a known limitation.
+  - *Leader loses signal* (e.g. in a tunnel): alerts pause. If the leader is gone for more than 2 minutes, leadership passes to the next member (see 5).
+  - *GPS jitter:* a member must stay outside the radius for about 10 s before an alert fires.
+- Location is shared **only during an active ride** and only with that ride's members. Route trails are deleted when the ride ends.
+
+---
+
+## 4. Accounts
+
+- **Sign up** with either:
+  - Sign in with Apple, or
+  - a unique **username** plus password.
+- **Username vs display name:**
+  - The **username** is unique, is what friends search for, and can't be changed often.
+  - The **display name** is shown in rides and can be anything.
+- **Later:** phone number with SMS verification, which also makes it easy to find friends from contacts (opt-in).
+- **Account deletion** from Profile removes all personal data (required by Apple and GDPR).
+
+## 5. Friends and rides
+
+**Friends**
+- Search by **exact username**, so people can't browse the user list.
+- Friend requests:
+  - The other user has to accept a request.
+  - While a request is pending, another one can't be sent.
+  - After a request is declined, the sender has to wait **7 days** before sending a new one.
+  - After **3 declines**, the sender can't send that user any more requests.
+- **Block and report** are available on any user.
+
+**Rides**
+- Only friends can be invited, either directly or with a short **invite code** (the code still needs the friendship).
+- Group size limit: 6 on the free plan, 15 on Plus, 50 for club rides (see 9).
+- The ride creator is the **leader**. The leader can:
+  - invite and remove members,
+  - transfer leadership,
+  - end the ride.
+- **If the leader leaves or disconnects for more than 2 minutes**, leadership passes to the member who joined earliest.
+- Every member can:
+  - mute themselves,
+  - mute a single member, or change that member's volume.
+
+---
+
+## 6. Navigation
+
+There is a bottom **tab bar**, with large targets that are easy to reach in a car mount:
+
+| Home | Ride | Friends | Settings | Profile |
+| :--- | :--- | :--- | :--- | :--- |
+| Start a ride | Ride name, live status, member list (talking / listening / muted / behind) | Username search | Voice mode: push-to-talk / always on | Display name |
+| Join with invite code | Voice / Map switch | Pending requests (accept / decline) | Microphone: Auto / phone mic / headset mic | Account details |
+| Last 3 rides with **Restart** | Big talk button | Friends list with status | Duck music while talking | Subscription |
+| While in a ride, Home shows the active ride | Leader: transfer leadership, remove member, end ride | Block / report | Fall-behind radius and alert on/off | Log out |
+| | Member: leave ride, mute others | | Theme (see 7), language (English, German) | Delete account |
+
+**Driving safety:** no typing is needed during a ride. Every in-ride action is one tap. Text is large, and contrast is high.
+
+---
+
+## 7. Themes
+
+The app is dark by default. Users can pick one of five dark palettes, and each palette maps onto the same roles, so every screen works with every theme.
+
+| Theme | Background | Surface | Surface 2 / border | Accent |
+| :--- | :--- | :--- | :--- | :--- |
+| **Midnight** (default) | `#0B132B` | `#1C2541` | `#3A506B` | `#5BC0BE` |
+| **Dusk** | `#1D356D` | `#52366F` | `#86396E` | `#C23E73` |
+| **Mint** | `#000000` | `#222222` | `#169976` | `#1DCD9F` |
+| **Ocean** | `#021526` | `#03346E` | `#6EACDA` | `#E2E2B6` |
+| **Ember** | `#0C0C0C` | `#481E14` | `#9B3922` | `#F2613F` |
+
+Status colours are the same in every theme, so the meaning never changes:
+- talking = accent,
+- fell behind = amber `#FFB800`,
+- muted / error = red `#FF4D4F`.
+
+Each theme is checked for text contrast (WCAG AA) before release.
+
+---
+
+## 8. Privacy and safety
+
+- Location and voice are never stored after a ride (no recording).
+- All voice traffic is encrypted.
+- GDPR: data export, account deletion, and EU data hosting.
+- First launch shows a short safety notice: set things up before driving; the driver should not handle the phone.
+
+---
+
+## 9. Monetization
+
+**Decided:** a freemium subscription for individuals, plus a paid tier for clubs and events. Prices are placeholders.
+
+### RoadComms Plus (individuals)
+
+| | Free | Plus (€2.99 / month or €24.99 / year) |
+| :--- | :---: | :---: |
+| Ride size | up to 6 | up to 15 |
+| Push-to-talk, always on, ducking | ✓ | ✓ |
+| Map and fall-behind alerts | ✓ (150 m fixed) | ✓ (custom radius 50–1000 m) |
+| Themes | Midnight, Mint | all 5 |
+| Ride stats and route history | – | ✓ |
+| Voice minutes | fair-use monthly limit | unlimited (fair use) |
+
+- Paid through Apple in-app purchase (StoreKit 2). Apple takes 15 % (Small Business Program).
+- A Plus leader's ride gets the Plus ride size, so friends can join a large ride for free.
+
+### RoadComms Clubs (car clubs, motorcycle clubs, tour organisers)
+
+- **Club page:** members, upcoming club rides, and a join button.
+- **Club rides** of up to 50 people. Several leaders ("marshals") can share the leader role: one at the front, one at the back.
+- **Admins** manage members and plan rides.
+- The club's colours are offered as a club theme.
+- Price per club, e.g. €9.99 / month up to 50 members. Larger events are quoted individually.
+- Club members don't need Plus for club rides.
+- Billing: in-app purchase for small clubs. A web dashboard and invoicing for larger organisers come later.
+
+**Not used:** ads (they distract drivers and interrupt voice), and a lifetime unlock (no ongoing income to cover server costs).
+
+---
+
+## 10. Technology (proposed, under discussion)
+
+### What needs a server
+
+| Job | Needs a server? | Why |
+| :--- | :---: | :--- |
+| Accounts, username search, friends, clubs | Yes | Shared data that has to live somewhere all users can reach |
+| Ride invites, friend request notifications | Yes | Apple push notifications are sent from a server |
+| Finding each other's phones to start a voice call (signalling) | Yes | Small, cheap traffic |
+| Connecting phones on mobile networks (TURN relay) | Often | Mobile carriers often block direct phone-to-phone connections; a relay carries the audio |
+| Carrying the voice itself | Optional | See the options below |
+| Payments | Mostly no | StoreKit 2 verifies purchases on the phone; clubs need a server |
+
+### Voice options
+
+| Option | How it works | Good | Bad |
+| :--- | :--- | :--- | :--- |
+| **A. Central voice server (SFU)** | Each phone sends its voice once to a server, which forwards it to everyone | Works on any network, handles cell-tower changes, scales to 50 (clubs) | Server cost per minute |
+| **B. Peer-to-peer mesh** | Each phone sends its voice directly to every other phone | Less server traffic, more private | Upload grows with the group; fine up to about 4–5 people. Still needs a TURN relay when carriers block direct links. Reconnecting while driving is harder |
+| **C. Local radio** (Bluetooth / Wi-Fi Direct) | Phones talk without the internet | No server at all | Range of tens of metres; doesn't work between moving cars |
+| **D. Hybrid** | Mesh for small rides, SFU for big rides or as fallback | Lowest cost | Two systems to build and test |
+
+**Decided:**
+- **First version: A**, a central voice server (self-hosted LiveKit). Club rides need it anyway.
+- **Final goal: D**, hybrid. Small rides go peer-to-peer (plain WebRTC with our own signalling plus a coturn relay); large rides and fallback use the server.
+- The app's voice code sits behind one interface (`VoiceTransport`) from day one, so peer-to-peer can be added without rewriting the app.
+- Peer-to-peer is built only if measured server cost or a privacy need justifies it. On a flat-rate server, traffic is already paid for.
+- Known difficulty: a ride that grows past the peer-to-peer limit has to move to the server while it is running.
+
+Rough data use: voice at about 32 kbit/s is around 15 MB per hour per person, both ways, in a 6-person ride using an SFU.
+
+### Stack
+
+| Part | Choice |
+| :--- | :--- |
+| App | Swift, SwiftUI, AVAudioSession (routing, ducking), CoreLocation, MapKit |
+| Voice | LiveKit server, self-hosted (WebRTC, Opus codec, built-in TURN relay). Each ride is a room; positions are sent over the same connection |
+| Accounts, friends, clubs, ride history | Supabase, self-hosted (Postgres, auth incl. Sign in with Apple, realtime). A backend function issues ride tokens and sends push notifications directly to Apple |
+| TLS / reverse proxy | Caddy (automatic Let's Encrypt certificates) |
+| Payments | StoreKit 2 subscriptions |
+
+Apple CloudKit was rejected for accounts: it is iOS-only, which would block the Android app and the club web dashboard.
+
+### Hosting (fully self-hosted)
+
+The goal is to pay as little as possible until there is a user base.
+
+| Stage | Where | Cost |
+| :--- | :--- | :--- |
+| Development | Everything in Docker on a local machine (LiveKit dev mode) | €0 |
+| Trial / beta | **Oracle Cloud free tier**: an Arm server in the EU region (Frankfurt) | €0 |
+| Real users | **Hetzner**: an Arm server (CAX line, same processor type as Oracle) in Germany or Finland, roughly €5–10 / month (to verify) | low |
+| Growth | LiveKit on its own server(s), the database separate | grows with use |
+
+Costs that can't be avoided: the Apple Developer Program (US$99 / year) and a domain (about €10 / year).
+
+**Oracle is temporary from day one.** Rules that keep the move to Hetzner to an evening's job:
+1. **All setup lives in files:** `docker-compose.yml`, configs and a setup script, in a private repo. The `.env` secrets are stored securely, never in the repo. A fresh server is rebuilt by running the script.
+2. **Domains only, never IP addresses**, in the app and in the configs. There are separate subdomains, e.g. `api.` and `voice.`, so moving the server needs only a DNS change and **no App Store update**.
+3. **Same secrets on the new server:** the Supabase JWT secret and API keys, and the LiveKit API keys. Otherwise every user is logged out.
+4. **Off-site nightly backups** of the Supabase database (including the `auth` schema) and stored files, kept outside Oracle. Oracle may reclaim idle free servers.
+5. **A test restore** onto a fresh server, done once. This doubles as a rehearsal of the move.
+6. **Firewall ports are written down:** 443, the TURN port, and the LiveKit UDP range. Oracle needs them opened in both its security lists and the server's `iptables`.
+
+**Moving day:**
+1. Lower the DNS cache time (TTL) a day before.
+2. Start a short maintenance window at night; any active rides drop.
+3. `pg_dump` the database on Oracle and `pg_restore` it on Hetzner, using the same or a newer Postgres version.
+4. Copy the stored files.
+5. Switch the DNS records to the new server.
+
+Expected effort: 2–4 hours.
+
+**The real cost of self-hosting is time:** updates, security patches, monitoring and backups, and a single server is a single point of failure. That is acceptable for the beta; it will be revisited when there are real users.
+
+## 11. Roadmap
+
+1. **v0.1 Voice prototype:** 2 phones, push-to-talk and always on, music playing, ducking, every audio route above. Tested in a real car and on a motorcycle with a helmet intercom.
+2. **v0.2 Accounts and rides:** sign-up, friends, starting and joining rides, leader rules.
+3. **v0.3 Map:** live positions, fall-behind radius, alerts, leader trail.
+4. **v0.4 Polish and launch:** themes, settings, German translation, Plus subscription, App Store.
+5. **v0.5 Clubs:** club pages, club rides up to 50, multiple marshals.
+6. **Later:** CarPlay, Android app, club web dashboard, peer-to-peer voice for small rides.
+
+## 12. Decisions and open questions
+
+**Decided**
+- Name: **RoadComms**.
+- Audience: car drivers and motorcyclists.
+- Monetization: Plus subscription plus Clubs.
+- Voice: a central server (self-hosted LiveKit) first; hybrid with peer-to-peer as the final goal.
+- Backend: self-hosted Supabase.
+- Hosting: Oracle Cloud free tier for the trial, then Hetzner.
+
+**Open**
+- Default mic mode for cars: decided by the v0.1 road-noise test.
+- Confirm that LiveKit and Supabase run on Arm before setting up on Oracle.
+- When to move to Hetzner: e.g. at public launch, or at a user or traffic threshold.
+- Final prices for Plus and Clubs.

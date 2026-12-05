@@ -1,0 +1,68 @@
+# ---------- macOS ----------
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+.Spotlight-V100
+.Trashes
+
+# ---------- Secrets (never commit) ----------
+# Real secrets live in secrets/ (see secrets/README.md)
+secrets/*
+!secrets/README.md
+!secrets/*.example
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pem
+*.key
+*.mobileprovision
+*.cer
+GoogleService-Info.plist
+
+# ---------- Xcode / Swift ----------
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+.build/
+.swiftpm/
+Packages/
+Package.resolved.bak
+*.hmap
+timeline.xctimeline
+playground.xcworkspace
+
+# CocoaPods / Carthage (if ever used)
+Pods/
+Carthage/Build/
+
+# Fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+# ---------- Server / infra ----------
+# Local data volumes and backups from Docker (Supabase, LiveKit)
+infra/volumes/
+infra/data/
+backups/
+*.dump
+*.sql.gz
+
+# ---------- Editors ----------
+.vscode/
+.idea/
+.zed/
+*.swp
+*~
+
+# ---------- Claude Code local settings ----------
+.claude/settings.local.json
