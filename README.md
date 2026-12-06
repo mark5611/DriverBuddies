@@ -15,7 +15,7 @@ Group voice chat for people driving or riding together. Friends join a **ride**,
 - **Talk your way.** Each user chooses for themselves:
   - **Push-to-talk:** the mic is only open while the talk button (or a mapped headset/steering-wheel button) is held.
   - **Always on:** an open mic, with voice detection, so silence is not transmitted.
-- **Nobody gets lost.** The map shows every member. Anyone outside the fall-behind radius around the leader triggers an alert, and sees the leader's route so they can catch up.
+- **Nobody gets lost.** The map shows every member. Anyone who falls too far behind the leader (measured as a time gap) triggers an alert, and sees the leader's route so they can catch up.
 
 ---
 
@@ -50,15 +50,64 @@ The app picks the best audio route automatically (**Auto**, the default). The us
 
 ## 3. Map and fall-behind alerts
 
-- The **fall-behind radius** is a circle around the leader. The default is 150 m and the range is 50–1000 m, set in Settings.
-- When a member leaves the radius:
-  - The members still inside get an optional sound alert: "Dani fell behind".
-  - The member who fell behind sees the leader's route trail on their map until they are back inside.
-- **Edge cases:**
-  - *Member ahead of the leader:* the distance is measured along the leader's recent route where possible, so a member ahead is not reported as "behind". The first version may use straight-line distance with this as a known limitation.
-  - *Leader loses signal* (e.g. in a tunnel): alerts pause. If the leader is gone for more than 2 minutes, leadership passes to the next member (see 5).
-  - *GPS jitter:* a member must stay outside the radius for about 10 s before an alert fires.
-- Location is shared **only during an active ride** and only with that ride's members. Route trails are deleted when the ride ends.
+Falling behind is measured as a **time gap**: *how long ago the leader was where the member is now*. A fixed distance does not work: 150 m is about 4 seconds on a motorway, but a whole block in town.
+
+### Time-gap calculation
+
+1. **Leader trail:** the leader's phone records a breadcrumb point every 10–20 m, each with position and time `(lat, lon, t)`.
+2. **Match:** each member's position is matched to the nearest point on the trail, within a corridor of about 40 m plus the GPS accuracy.
+3. **Leader passing time:** interpolate between the time stamps of the two trail points either side of the match. Example: 40 % of the way between 10:00:00 and 10:00:05 gives 10:00:02.
+4. **Gap:** the leader's **moving time** since that passing time. Time the leader spends stopped (traffic lights, fuel stops) is not counted, so a stopped leader doesn't make the whole group "behind".
+
+```
+t_pass = interpolated time of the leader at the member's matched point
+gap    = leader's moving time between t_pass and the leader's latest trail point
+```
+
+- **No clock synchronisation needed:** both times come from the leader's own trail. Each phone separately tracks how long since the leader's last update; if that is too old, alerts pause.
+- **Why not distance ÷ speed:** average speed jumps around with traffic, so it gives noisy results. The trail's time stamps record what actually happened on that road.
+- **Who calculates it:** every phone calculates everyone's state from the shared positions. There is no server logic and no dependency on the leader's phone. Each phone plays its own alerts.
+
+### States
+
+| State | Condition | What happens |
+| :--- | :--- | :--- |
+| **OK** | gap < 30 s, or less than 150 m back along the trail | – |
+| **Behind** | gap > 30 s **and** more than 150 m back, held for 10 s | Visual marker on the map and member list; optional quiet sound |
+| **Back in line** | gap drops below 20 s | Marker clears. The lower threshold stops it flickering at the limit |
+| **Lost** | gap > 2 min | Spoken and visual alert for the group ("Dani is 2 minutes behind"). Dani's map shows the leader's trail |
+| **Off route** | more than 40 m from the trail for over 15 s | "Dani left the route" for the group; the leader's trail is shown to Dani |
+| **No signal** | no update for over 30 s | Pin faded with "last seen …", no alerts |
+| **Joining route** | late joiner not yet on the trail | No alerts until they reach the trail |
+
+- The 150 m minimum stops false alarms in slow traffic, where 30 s may only be a few cars back.
+- **Settings:** the main setting is the **time gap**, 30 s by default (range 15 s – 2 min). The minimum distance and the "lost" threshold are fixed at first.
+- All numbers are starting values, to be tuned with recorded test drives.
+
+### Edge cases
+
+- **Out-and-back roads, loops, roundabouts:** the trail passes the same place twice. Matching only searches near the member's previous match (progress only moves forward), and the member's heading must roughly match the trail direction (within about 60°).
+- **Member ahead of the leader:** they don't match onto the trail, so the state is OK.
+- **GPS jitter:** readings worse than about 50 m accuracy are ignored, and the matched position is smoothed.
+- **Leader loses signal** (e.g. in a tunnel): alerts pause. If the leader is gone for more than 2 minutes, leadership passes to the next member (see 5).
+- **Leadership handover:** the old trail stays in use until the new leader's trail is about 200 m long.
+
+### Location data
+
+- Positions are read with `CLLocationUpdate.liveUpdates` (iOS 17+). Background tracking uses `CLBackgroundActivitySession` with "While Using" permission, so "Always" permission is not needed (to verify in the prototype).
+- **Adaptive send rate:** every 2–3 s or every 20–30 m, whichever comes first. Much less often when stopped.
+- Positions go over the LiveKit data channel in unreliable mode, because only the newest position matters. Each update is about 40 bytes.
+- The trail is sent piece by piece, simplified, and capped at about the last 20 km. A late joiner receives the full trail on joining.
+- The map camera follows automatically and fits the leader plus all members, so nobody needs to zoom while driving. Alerts are spoken, so nobody needs to look at the map.
+- Location is shared **only during an active ride** and only with that ride's members. Nothing is stored on the server; trails are deleted when the ride ends.
+- Map provider: Apple MapKit in v0.3, behind an interface. MapLibre with self-hosted map data is an option later, for Android, the web dashboard and exact theme colours.
+- Testing: GPX route playback in Xcode, plus recorded real drives (city, motorway, mountain roads) replayed after every change.
+
+### Later: Navigate to leader
+
+- A member in the **Lost** or **Off route** state gets a **"Navigate to leader"** button. It opens Apple Maps or Google Maps with the leader's **last recorded position** as the destination. This is a snapshot, not live tracking.
+- When the button is used, the rest of the group gets a **spoken and visual notification**, along the lines of: *"Dani is navigating to the leader's last position. Consider stopping somewhere safe to let them catch up."*
+- The leader can respond with one tap: **"Waiting at …"** shares the leader's current stop position. Dani's navigation can then be updated to that point.
 
 ---
 
@@ -107,7 +156,7 @@ There is a bottom **tab bar**, with large targets that are easy to reach in a ca
 | Start a ride | Ride name, live status, member list (talking / listening / muted / behind) | Username search | Voice mode: push-to-talk / always on | Display name |
 | Join with invite code | Voice / Map switch | Pending requests (accept / decline) | Microphone: Auto / phone mic / headset mic | Account details |
 | Last 3 rides with **Restart** | Big talk button | Friends list with status | Duck music while talking | Subscription |
-| While in a ride, Home shows the active ride | Leader: transfer leadership, remove member, end ride | Block / report | Fall-behind radius and alert on/off | Log out |
+| While in a ride, Home shows the active ride | Leader: transfer leadership, remove member, end ride | Block / report | Fall-behind time gap and alert on/off | Log out |
 | | Member: leave ride, mute others | | Theme (see 7), language (English, German) | Delete account |
 
 **Driving safety:** no typing is needed during a ride. Every in-ride action is one tap. Text is large, and contrast is high.
@@ -154,7 +203,7 @@ Each theme is checked for text contrast (WCAG AA) before release.
 | :--- | :---: | :---: |
 | Ride size | up to 6 | up to 15 |
 | Push-to-talk, always on, ducking | ✓ | ✓ |
-| Map and fall-behind alerts | ✓ (150 m fixed) | ✓ (custom radius 50–1000 m) |
+| Map and fall-behind alerts | ✓ (30 s gap, fixed) | ✓ (custom gap 15 s – 2 min) |
 | Themes | Midnight, Mint | all 5 |
 | Ride stats and route history | – | ✓ |
 | Voice minutes | fair-use monthly limit | unlimited (fair use) |
@@ -255,10 +304,10 @@ Expected effort: 2–4 hours.
 
 1. **v0.1 Voice prototype:** 2 phones, push-to-talk and always on, music playing, ducking, every audio route above. Tested in a real car and on a motorcycle with a helmet intercom.
 2. **v0.2 Accounts and rides:** sign-up, friends, starting and joining rides, leader rules.
-3. **v0.3 Map:** live positions, fall-behind radius, alerts, leader trail.
+3. **v0.3 Map:** live positions, time-gap fall-behind detection, alerts, leader trail.
 4. **v0.4 Polish and launch:** themes, settings, German translation, Plus subscription, App Store.
 5. **v0.5 Clubs:** club pages, club rides up to 50, multiple marshals.
-6. **Later:** CarPlay, Android app, club web dashboard, peer-to-peer voice for small rides.
+6. **Later:** Navigate to leader (with group notification), CarPlay, Android app, club web dashboard, peer-to-peer voice for small rides.
 
 ## 12. Decisions and open questions
 
