@@ -364,7 +364,7 @@ The goal is to pay as little as possible until there is a user base.
 | Stage | Where | Cost |
 | :--- | :--- | :--- |
 | Development | Everything in Docker on a local machine (LiveKit dev mode) | €0 |
-| Trial / beta | **Oracle Cloud free tier**: an Arm server in the EU region (Frankfurt) | €0 |
+| v0.1 prototype, trial / beta | **Oracle Cloud free tier**: an Arm server in the EU region (Frankfurt). Needed from v0.1, because the test phone reaches it from the car | €0 |
 | Real users | **Hetzner**: an Arm server (CAX line, same processor type as Oracle) in Germany or Finland, roughly €5–10 / month (to verify) | low |
 | Growth | LiveKit on its own server(s), the database separate | grows with use |
 
@@ -393,7 +393,7 @@ Expected effort: 2–4 hours.
 
 1. **v0.1 Voice prototype:** 2 phones, always on with voice detection, music playing, ducking, every audio route above. Tested in a real car and on a motorcycle with a helmet intercom. Also tested:
    - how much music leaks into the chat with always on, and how well voice detection ignores it;
-   - **iOS background behaviour:** how quickly iOS suspends the app when voice and location are paused, and how fast and reliably push notifications ("Ride resumed. Tap to rejoin") arrive, including through Driving Focus with Time Sensitive notifications;
+   - **iOS background behaviour:** how quickly iOS suspends the app when voice and location are paused (push notification delivery is tested in v0.2, once the paid account exists);
    - rejoining voice after a phone call interrupts the ride.
 2. **v0.2 Accounts and rides:** sign-up, friends, starting and joining rides, leader rules.
 3. **v0.3 Map:** live positions, time-gap fall-behind detection, alerts, leader trail.
@@ -416,7 +416,7 @@ Expected effort: 2–4 hours.
 
 **Open**
 - Default mic mode for cars: decided by the v0.1 road-noise test.
-- Confirm that LiveKit and Supabase run on Arm before setting up on Oracle.
+- Confirm that LiveKit and Supabase run on Arm before setting up on Oracle (before v0.1).
 - When to move to Hetzner: e.g. at public launch, or at a user or traffic threshold.
 - Final prices for Plus and Clubs.
 
@@ -478,16 +478,18 @@ What has to be designed or decided **before** work on each version starts. v0.1 
 | :--- | :--- | :--- |
 | **v0.1** Voice prototype | Audio | How audio routes (phone mic / headset mic), ducking, voice detection and mute work together, and how the app reacts to route changes |
 | | Architecture | The `VoiceTransport` interface, so peer-to-peer can be added later without a rewrite |
-| | Testing | Test plan with pass criteria: music leaking into the chat, voice delay, headset-mic switch time, background suspension, push notification speed (incl. Driving Focus), rejoining after a phone call |
+| | Testing | Test plan with pass criteria: music leaking into the chat, voice delay, headset-mic switch time, background suspension, rejoining after a phone call. Phone + Mac setup with recording and a simulated friend (see 15) |
 | | Decision | Minimum iOS version (iOS 17 assumed; decides which APIs can be used) |
-| | Setup | Local LiveKit, a small ride-token script, Xcode project and bundle ID, paid Apple Developer account (needed for push notifications) |
+| | Setup | Oracle free server with LiveKit (the phone must reach it from the car), a small ride-token script, Xcode project and bundle ID, **free** Apple ID (see 15) |
 | | Figma | None; a debug screen is enough |
 | **v0.2** Accounts and rides | Data | Data model (users, friendships, rides, ride members, plans, pause state, clubs) and Supabase database access rules |
 | | Logic | Ride lifecycle: created → active → idle warning → paused → ended → resumable. Includes leadership handover, the plan staying with the ride, and the server-side timers |
 | | Notifications | Full list of push notifications and their wording |
 | | Decisions (13) | Account recovery, minimum age, purpose of the invite code, leader reconnecting |
 | | Figma | Sign up and sign in; "Start a ride" friend picker; receiving a ride invite; editing the profile; screens explaining the microphone, location and notification permissions; empty and no-connection states |
-| | Server | Oracle setup (after the Arm check), domain, backups |
+| | Accounts | Buy the paid Apple Developer Program (TestFlight, push notifications, Sign in with Apple) |
+| | Testing | Push notification speed and reliability, incl. Driving Focus with Time Sensitive notifications |
+| | Server | Domain, Supabase on the Oracle server, backups |
 | | Legal | Privacy policy (likely needed for external TestFlight testers) |
 | **v0.3** Map | Data | Message formats: positions, trail pieces, "trail starts at #…", state changes |
 | | Figma | Map states: Off route, No signal (faded pin), Lost alert, Joining route; how the map camera moves |
@@ -503,3 +505,58 @@ What has to be designed or decided **before** work on each version starts. v0.1 
 | | Payments | Club billing (in-app purchase, later invoicing) |
 | | Figma | Create a club, invite members, plan a club ride, admin screens (only the club page exists today) |
 | **Later** | Features | Push-to-talk, Navigate to leader, ride stats and history, rewarded ads and sponsor cards, end-to-end encryption, CarPlay, Android, peer-to-peer voice |
+
+## 15. Developer guide
+
+Practical information for building and testing RoadComms. It is updated as the project moves on.
+
+### Accounts and costs per stage
+
+| Stage | Apple account | Server | Cost |
+| :--- | :--- | :--- | :--- |
+| **v0.1** Voice prototype | **Free Apple ID** in Xcode | Oracle Cloud free tier | €0 |
+| **v0.2** onwards (friends testing) | **Paid Apple Developer Program**, US$99 / year | Oracle Cloud free tier | US$99 / year |
+| Public launch | Paid account | Hetzner (roughly €5–10 / month, to verify) | + server |
+
+A domain (about €10 / year) is needed once the server gets TLS certificates; a free subdomain service can stand in during v0.1.
+
+### Building without the paid Apple account (v0.1)
+
+A free Apple ID added in Xcode (Settings → Accounts) is enough to install the app on your own iPhone and run it on the Mac.
+
+**Works with the free account:**
+- installing on your own iPhone directly from Xcode (cable or Wi-Fi);
+- the iOS Simulator, and running the app on an Apple Silicon Mac ("Designed for iPad");
+- microphone, background audio, location, the motion sensor;
+- in-app purchase testing with a local StoreKit configuration file in Xcode (no App Store connection needed).
+
+**Does not work with the free account:**
+- **push notifications** (pause/resume, invites and idle warnings on a suspended phone);
+- **Sign in with Apple**;
+- **TestFlight**, so friends can't install the app from a link;
+- publishing on the App Store.
+
+**Limits** (to double-check, Apple changes them occasionally):
+- builds expire after **7 days** and must be reinstalled from Xcode;
+- only a small number of devices and apps per free account.
+
+None of the missing features are needed for v0.1, so the paid account is bought **right before v0.2**, when friends start testing through TestFlight. It is needed from then on regardless of push notifications: TestFlight, Sign in with Apple, in-app purchases and publishing all require it.
+
+### v0.1 test setup: phone + Mac
+
+| Device | Role | What it does |
+| :--- | :--- | :--- |
+| **iPhone** | Primary rider | Plays music, talks, uses the real audio routes (Bluetooth, phone mic, headset mic), ducking, voice detection, locked screen. Taken on real drives |
+| **Mac** | The rest of the group | Listens to the phone; talks through a **developer-only push-to-talk button** (debug tool, not a product feature). Runs either the app (Simulator or "Designed for iPad" on Apple Silicon) or a LiveKit web test client in the browser |
+
+- **Server:** the phone is on mobile data in the car, so it can't reach a LiveKit server running on the Mac. The **Oracle free server** is therefore set up before v0.1, not v0.2. Tunnels such as ngrok or Cloudflare Tunnel are a poor fit, because voice uses UDP. For a first quick test at home, both devices can use a local LiveKit on the Mac over Wi-Fi.
+- **Recording on the Mac (testing only):** when testing alone in the car, the Mac records what it receives, to review afterwards: music leaking into the chat, voice quality at motorway speed, and when voice detection triggered. Real rides are never recorded.
+- **Simulated friend:** the Mac plays a recorded voice clip into the room every few minutes. The driver hears whether the voice is understandable over music and whether ducking works, with no second person needed.
+- **Headphones** on at least one device when both are in the same room, to avoid echo and feedback.
+- **Map logic (v0.3):** the Simulator plays a GPX route as the second rider, while the phone drives for real or plays another GPX route.
+
+**Not covered by this setup** (needs a second real phone or the paid account): two moving phones in real traffic, push notification delivery, TestFlight installs.
+
+### Secrets
+
+Real keys (LiveKit, Supabase, Apple) live only in `secrets/`, which is git-ignored; see `secrets/README.md`. Only `*.example` files with placeholder values are committed.
