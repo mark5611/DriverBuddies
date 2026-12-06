@@ -13,7 +13,7 @@ Group voice chat for people driving or riding together. Friends join a **ride**,
 - **Rides are one-off sessions.** A ride is created for one drive and ends when the leader ends it, or when everyone has left. Recent rides can be restarted with the same friends in one tap.
 - **Music keeps playing.** Voice is mixed on top of the user's music app (Spotify, Apple Music, …). With optional **ducking**, the music volume is lowered while someone talks, instead of stopping.
 - **Talk your way.** Each user chooses for themselves:
-  - **Push-to-talk:** the mic is only open while the talk button (or a mapped headset/steering-wheel button) is held.
+  - **Push-to-talk:** the mic is only open while a talk button is held. Drivers use a **physical button**: a Bluetooth push-to-talk remote, or a headset or steering-wheel button. The on-screen button is for passengers or when stopped (see "Push-to-talk and the law" in 2).
   - **Always on:** an open mic, with voice detection, so silence is not transmitted.
 - **Nobody gets lost.** The map shows every member. Anyone who falls too far behind the leader (measured as a time gap) triggers an alert, and sees the leader's route so they can catch up.
 
@@ -25,8 +25,8 @@ The app picks the best audio route automatically (**Auto**, the default). The us
 
 | Connected device | What the app does | Trade-off |
 | :--- | :--- | :--- |
-| **Bluetooth with mic** (headset, car hands-free, helmet intercom) | **Phone mic mode (default):** music and voices play over high-quality Bluetooth A2DP, and the phone's own mic records. | Full music quality. The phone mic is farther away and picks up road noise. |
-| | **Headset mic mode (HFP):** the device's own mic records. | Better voice pickup, but Bluetooth switches to call mode: music quality drops while the mic is in use, and switching takes about 0.5–1 s. |
+| **Bluetooth with mic** (headset, car hands-free, helmet intercom) | **Phone mic mode (default for the Car profile):** music and voices play over high-quality Bluetooth A2DP, and the phone's own mic records. | Full music quality. The phone mic is farther away and picks up road noise. |
+| | **Headset mic mode (HFP, default for the Motorcycle profile):** the device's own mic records. | Better voice pickup, but Bluetooth switches to call mode: music quality drops while the mic is in use, and switching takes about 0.5–1 s. |
 | **Bluetooth without mic** (speaker, some car stereos) | Music and voices over A2DP, phone mic records. | No conflict. |
 | **Wired** (AUX, USB, headphones) | Normal playback and recording. | No limitations. |
 | **CarPlay** (later version) | Audio goes through CarPlay. Wired CarPlay uses USB; wireless CarPlay uses Bluetooth for pairing and Wi-Fi for audio. | A CarPlay screen needs a special entitlement from Apple, so it is not in v1. |
@@ -42,6 +42,16 @@ The app picks the best audio route automatically (**Auto**, the default). The us
 - The motorcycle default is therefore **always on with voice detection**, so the mic is open only while someone speaks. Push-to-talk can be mapped to a handlebar or intercom button.
 - At first launch the user picks a profile, **Car** or **Motorcycle**, which sets these defaults. It can be changed in Settings.
 
+**Push-to-talk and the law:**
+- In Germany (§23 StVO) and, as far as we know, in Hungary, a driver may only use a mounted phone briefly. **Holding** an on-screen button to talk is most likely not allowed while driving. This is still to be confirmed per country; it is not legal advice.
+- Drivers therefore talk with:
+  - a **physical button**: a Bluetooth push-to-talk remote, or a headset or steering-wheel button, or
+  - **always on** with voice detection.
+- The large on-screen talk button is meant for passengers and for when the vehicle is stopped.
+- The Terms of Use include a disclaimer that the driver is responsible for following local traffic laws.
+
+**Physical buttons (to test in v0.1):** iOS sends media buttons (play/pause) to the app that is currently playing audio. While music is playing, that is usually the music app, not RoadComms, so steering-wheel and headset buttons may not reach the app. Dedicated Bluetooth push-to-talk remotes, which act like a small keyboard, avoid this. If no button method works reliably, always on becomes the default for cars.
+
 **Road and wind noise:** how much noise the phone mic and helmet mics pick up will be measured in the v0.1 test. That test decides the default mic mode for cars.
 
 **Background:** voice and location must keep working with the screen locked or while another app (e.g. navigation) is in front. This needs the iOS background audio and location modes. Apple's PushToTalk framework will be evaluated; it is unknown whether it allows music to keep playing.
@@ -49,6 +59,8 @@ The app picks the best audio route automatically (**Auto**, the default). The us
 ---
 
 ## 3. Map and fall-behind alerts
+
+The **leader drives at the front** of the group, and the leader's route is the reference for everyone else. A leader who doesn't want to drive first passes the role to the member who does (see 5).
 
 Falling behind is measured as a **time gap**: *how long ago the leader was where the member is now*. A fixed distance does not work: 150 m is about 4 seconds on a motorway, but a whole block in town.
 
@@ -68,7 +80,8 @@ Because each point carries its own running total, deleting old points never chan
 
 - **No clock synchronisation needed:** both times come from the leader's own trail. Each phone separately tracks how long since the leader's last update; if that is too old, alerts pause.
 - **Why not distance ÷ speed:** average speed jumps around with traffic, so it gives noisy results. The trail's time stamps record what actually happened on that road.
-- **Who calculates it:** every phone calculates everyone's state from the shared positions. There is no server logic and no dependency on the leader's phone. Each phone plays its own alerts.
+- **Who calculates it:** every phone calculates everyone's state itself, from the shared positions and the leader's trail. There is no server logic. Each phone plays its own alerts.
+- **Dependency on the leader's phone:** the trail is recorded only by the leader's phone, and the leader's phone decides when old points are deleted. If the leader's phone drops out, alerts pause; every member keeps a copy of the trail, so it can be restored (see "Deleting old breadcrumbs").
 
 ### States
 
@@ -83,7 +96,7 @@ Because each point carries its own running total, deleting old points never chan
 | **Joining route** | late joiner not yet on the trail | No alerts until they reach the trail |
 
 - The 150 m minimum stops false alarms in slow traffic, where 30 s may only be a few cars back.
-- **Settings:** the main setting is the **time gap**, 30 s by default (range 15 s – 2 min). The minimum distance and the "lost" threshold are fixed at first.
+- **Settings:** the time gap is a **ride setting chosen by the leader**, so every member gets the same alerts. It is 30 s by default; a Plus leader can set 15 s – 2 min. The minimum distance and the "lost" threshold are fixed at first. Each member can still turn alert *sounds* on or off for themselves.
 - All numbers are starting values, to be tuned with recorded test drives.
 
 ### Edge cases
@@ -155,6 +168,7 @@ The trail is therefore only as long as the convoy is spread out, normally a few 
   - The **username** is unique, is what friends search for, and can't be changed often.
   - The **display name** is shown in rides and can be anything.
 - **Later:** phone number with SMS verification, which also makes it easy to find friends from contacts (opt-in).
+- **Account recovery** (forgotten password) is not defined yet. See 13.
 - **Account deletion** from Profile removes all personal data (required by Apple and GDPR).
 
 ## 5. Friends and rides
@@ -171,14 +185,58 @@ The trail is therefore only as long as the convoy is spread out, normally a few 
 **Rides**
 - Only friends can be invited, either directly or with a short **invite code** (the code still needs the friendship).
 - Group size limit: 6 on the free plan, 15 on Plus, 50 for club rides (see 9).
-- The ride creator is the **leader**. The leader can:
+- The ride creator is the **leader**, and the leader is the **front vehicle**: their route is what everyone follows and what the fall-behind alerts measure against. A creator who doesn't want to drive first passes the role to the member who does. The leader can:
   - invite and remove members,
   - transfer leadership,
+  - set the fall-behind time gap for the ride,
   - end the ride.
 - **If the leader leaves or disconnects for more than 2 minutes**, leadership passes to the member who joined earliest.
 - Every member can:
   - mute themselves,
   - mute a single member, or change that member's volume.
+- **The ride keeps the plan it started with.** If a Plus member creates the ride, it keeps Plus rules (size, settings) even if leadership later passes to a Free member. Club rides follow the club plan.
+
+### Idle rides, pauses and resuming
+
+A forgotten ride would keep sharing location and draining batteries, so inactive rides end automatically. Planned stops use a pause. There is **no monthly minutes limit**.
+
+| | Free | Plus |
+| :--- | :--- | :--- |
+| Whose plan counts | the plan the ride **started** with (the creator's plan) | same |
+| Idle warning | after 10 min with **no movement and no speech** from anyone | same |
+| Countdown | 2 min, spoken and on screen; any speech, push-to-talk press or tap keeps the ride going | same |
+| Pause | **leader only**, **1 per ride**, up to 15 min | **leader only**, unlimited, each up to 3–4 h |
+| Resume after auto-end | within **10 min** | within **60 min** |
+| Hard backstop | 60 min without speech or confirmed movement ends the ride (outside a pause) | same |
+
+**What counts as idle:**
+- "No movement" must be **confirmed**: good-accuracy GPS showing no movement, or the phone's motion sensor (CoreMotion, processed on the phone) reporting no vehicle movement.
+- With no GPS or poor accuracy (tunnels, parking garages) and no motion-sensor confirmation, the idle timer **freezes**. Unreliable data never ends a ride.
+- Speech counts as activity, so a group chatting in a traffic jam is never ended.
+- The countdown can be answered without touching the screen (speech or the push-to-talk button), and by **any member** for the whole group.
+
+**Pause:**
+- Only the **leader** can start a pause. It is announced on every phone, spoken and on screen: *"Mark paused the ride. Voice and location are off."*
+- During a pause, **voice and location are both off**. The leader's stop position stays visible as a fixed **"Group waiting here"** pin, so a member who is still catching up knows where to go.
+- If someone is Behind, Lost or Off route, the leader is asked first: *"Dani is still behind. Pause anyway?"*
+- **Any member can end the pause early**; otherwise it ends when its time runs out. Automatic leader handover is suspended during a pause.
+- Announcements: *"Ride resumes in 1 minute"* and *"Ride resumed."*
+
+**Resume after auto-end:** the ride ends with *"Ride ended due to inactivity. Tap to resume."* Within the grace period, **Resume** brings back the same ride: members, leader, settings and plan.
+
+**How pause and resume work technically:**
+- During a pause, iOS may suspend the app, because it is no longer using audio or location. That is expected.
+- The ride's state lives **on the server** (Supabase): members, leader, settings, plan, pause state and pause end time. The voice room (LiveKit) closes when empty and is simply created again on resume. The leader's trail stays on the phones.
+- The **pause timer runs on the server**, because the phones may be asleep. The server sends push notifications: "Ride resumes in 1 minute" and "Ride resumed. Tap to rejoin".
+- The member who ends the pause wakes their own phone with the button. **Every other member taps the notification** to rejoin. iOS doesn't let a suspended app start the microphone by itself, so one tap per member is the reliable way. Everyone is stopped at that point.
+- Ride notifications are marked **Time Sensitive**, so they get through Driving Focus and other Focus modes, if the user allows it.
+
+> ⚠️ **If notifications from RoadComms are blocked**, the app can't tell a member that:
+> - a pause has ended or the ride has resumed,
+> - the ride is about to end due to inactivity,
+> - someone has invited them to a ride, or sent a friend request.
+>
+> The member only rejoins when they open the app themselves, and may be left out of the conversation without knowing. The app explains this when it asks for notification permission, and shows a warning in the Ride screen and Settings while notifications are off.
 
 ---
 
@@ -191,10 +249,10 @@ There is a bottom **tab bar**, with large targets that are easy to reach in a ca
 | Start a ride | Ride name, live status, member list (talking / listening / muted / behind) | Username search | Voice mode: push-to-talk / always on | Display name |
 | Join with invite code | Voice / Map switch | Pending requests (accept / decline) | Microphone: Auto / phone mic / headset mic | Account details |
 | Last 3 rides with **Restart** | Big talk button | Friends list with status | Duck music while talking | Subscription |
-| While in a ride, Home shows the active ride | Leader: transfer leadership, remove member, end ride | Block / report | Fall-behind time gap and alert on/off | Log out |
+| While in a ride, Home shows the active ride | Leader: transfer leadership, remove member, set fall-behind time gap, end ride | Block / report | Car / Motorcycle profile, fall-behind alert sounds on/off | Log out |
 | | Member: leave ride, mute others | | Theme (see 7), language (English, German) | Delete account |
 
-**Driving safety:** no typing is needed during a ride. Every in-ride action is one tap. Text is large, and contrast is high.
+**Driving safety:** no typing is needed during a ride. Every in-ride action is one tap. Text is large, and contrast is high. Drivers don't need to hold anything on screen to talk (see "Push-to-talk and the law" in 2).
 
 ---
 
@@ -221,8 +279,8 @@ Each theme is checked for text contrast (WCAG AA) before release.
 
 ## 8. Privacy and safety
 
-- Location and voice are never stored after a ride (no recording).
-- All voice traffic is encrypted.
+- Location and voice are **never stored on the server** (no recording). The only route saved anywhere is Plus ride history, on the user's own phone and only if they turn it on.
+- Voice traffic is encrypted between each phone and the voice server. The server itself could technically decrypt it, because that is how a central voice server works. End-to-end encryption (supported by LiveKit, at extra complexity) is planned for later (see 13). Until then, the privacy policy says exactly this.
 - GDPR: data export, account deletion, and EU data hosting.
 - First launch shows a short safety notice: set things up before driving; the driver should not handle the phone.
 
@@ -238,13 +296,16 @@ Each theme is checked for text contrast (WCAG AA) before release.
 | :--- | :---: | :---: |
 | Ride size | up to 6 | up to 15 |
 | Push-to-talk, always on, ducking | ✓ | ✓ |
-| Map and fall-behind alerts | ✓ (30 s gap, fixed) | ✓ (custom gap 15 s – 2 min) |
+| Map and fall-behind alerts | ✓ (30 s gap, fixed) | ✓ (leader sets the gap, 15 s – 2 min) |
 | Themes | Midnight, Mint | all 5 |
 | Ride stats and route history | – | ✓ |
-| Voice minutes | fair-use monthly limit | unlimited (fair use) |
+| Voice minutes | unlimited | unlimited |
+| Pauses per ride (leader) | 1, up to 15 min | unlimited, each up to 3–4 h |
+| Resume after auto-end | within 10 min | within 60 min |
 
 - Paid through Apple in-app purchase (StoreKit 2). Apple takes 15 % (Small Business Program).
-- A Plus leader's ride gets the Plus ride size, so friends can join a large ride for free.
+- A ride started by a Plus member keeps Plus rules for its whole length, so friends can join a large ride for free.
+- **No usage limit.** A minutes limit would be the most annoying kind of restriction, and with flat-rate self-hosting, idle voice costs almost nothing. Forgotten rides are handled by the idle auto-end instead (see "Idle rides, pauses and resuming" in 5). The Terms keep the right to add fair-use rules later, if real usage requires it.
 
 ### RoadComms Clubs (car clubs, motorcycle clubs, tour organisers)
 
@@ -256,11 +317,11 @@ Each theme is checked for text contrast (WCAG AA) before release.
 - Club members don't need Plus for club rides.
 - Billing: in-app purchase for small clubs. A web dashboard and invoicing for larger organisers come later.
 
-**Not used:** ads (they distract drivers and interrupt voice), and a lifetime unlock (no ongoing income to cover server costs).
+**Not used in v1:** ads (they distract drivers, interrupt voice, and an ad network brings tracking), and a lifetime unlock (no ongoing income to cover server costs). Optional rewarded ads and sponsor cards are considered for later (see 13).
 
 ---
 
-## 10. Technology (proposed, under discussion)
+## 10. Technology
 
 ### What needs a server
 
@@ -337,7 +398,10 @@ Expected effort: 2–4 hours.
 
 ## 11. Roadmap
 
-1. **v0.1 Voice prototype:** 2 phones, push-to-talk and always on, music playing, ducking, every audio route above. Tested in a real car and on a motorcycle with a helmet intercom.
+1. **v0.1 Voice prototype:** 2 phones, push-to-talk and always on, music playing, ducking, every audio route above. Tested in a real car and on a motorcycle with a helmet intercom. Also tested:
+   - whether steering-wheel and headset buttons reach the app while music is playing;
+   - **iOS background behaviour:** how quickly iOS suspends the app when voice and location are paused, and how fast and reliably push notifications ("Ride resumed. Tap to rejoin") arrive, including through Driving Focus with Time Sensitive notifications;
+   - rejoining voice after a phone call interrupts the ride.
 2. **v0.2 Accounts and rides:** sign-up, friends, starting and joining rides, leader rules.
 3. **v0.3 Map:** live positions, time-gap fall-behind detection, alerts, leader trail.
 4. **v0.4 Polish and launch:** themes, settings, German translation, Plus subscription, App Store.
@@ -354,8 +418,52 @@ Expected effort: 2–4 hours.
 - Backend: self-hosted Supabase.
 - Hosting: Oracle Cloud free tier for the trial, then Hetzner.
 
+- The leader is the front vehicle; the role can be passed on.
+- The fall-behind time gap is a ride setting, chosen by the leader.
+
 **Open**
 - Default mic mode for cars: decided by the v0.1 road-noise test.
+- Whether steering-wheel and headset buttons reach the app while music plays: v0.1 test.
 - Confirm that LiveKit and Supabase run on Arm before setting up on Oracle.
 - When to move to Hetzner: e.g. at public launch, or at a user or traffic threshold.
 - Final prices for Plus and Clubs.
+
+## 13. Up for later development
+
+These parts are known but not defined yet. Each needs its own discussion before it is built.
+
+**Accounts**
+- **Account recovery:** with only a username and password, a forgotten password means a lost account. Options: require an email address (needs an email service), make Sign in with Apple the main sign-up path, or add the phone number with SMS.
+- **Minimum age:** GDPR consent age is 16 in Germany and, as far as we know, 16 in Hungary.
+
+**Rides and leadership**
+- **Leader reconnecting:** if the leader drops out for more than 2 minutes, leadership passes on automatically. Not decided: does the old leader get the role back on reconnecting, and how is back-and-forth switching avoided in long dead zones (mountains, long tunnels)?
+
+**Clubs**
+- **Talk rules for large rides:** 50 open mics are chaos. For example, marshals always on and everyone else push-to-talk, or talk permissions set by the leader.
+- **Joining club rides:** rides currently require friendship with the leader. Club membership should be enough to join a club ride.
+- **Front and back marshals in the time-gap model:** how a back marshal is used as a reference (e.g. alerts for anyone behind the back marshal).
+
+**Audio and device**
+- **Interruptions:** an incoming phone call (iOS interrupts the app's audio, so the app must reconnect afterwards), and spoken directions from navigation apps mixing with voice and music.
+- **Overheating:** a phone on the dashboard in the sun, running GPS, screen and voice, may slow itself down. Possible measures: a low-power map mode, a dimmed screen.
+- **End-to-end voice encryption** with LiveKit, so the server can't listen in.
+
+**Monetization extras (only once there is a user base)**
+- **Rewarded ads:** the user chooses to watch an ad in exchange for a short Plus trial, e.g. "unlock all themes for 7 days" or "15 people for this ride". Only shown when no ride is active and the phone isn't moving. This works as a free trial of Plus and may increase subscriptions. Downsides to weigh:
+  - an ad network (e.g. AdMob) brings Apple's tracking prompt, an EU consent banner, and data sent to the ad company;
+  - ad income per user is small (cents per month).
+- **Sponsor cards:** a small "Partner" card on the Home screen (helmet intercoms, Bluetooth push-to-talk remotes, car and motorbike shops), served from our own server with **no tracking**. It fits the audience and the privacy approach, but needs someone to find sponsors.
+
+**Safety, moderation and legal**
+- **Block / report handling:** who reviews reports, and on what evidence, since voice isn't recorded.
+- **Legal documents:** privacy policy, terms of use (including the traffic-law disclaimer), and a German *Impressum* (legal notice).
+- **Business setup:** a legal entity to receive App Store payouts and handle taxes, and VAT invoicing for clubs (Apple handles VAT only for in-app purchases).
+- **Push-to-talk legality per country:** confirm the rules for Germany, Hungary and other target countries.
+
+**Product quality**
+- **Crash reports and anonymous usage statistics** (self-hosted or Apple's built-in reports), also needed to tune the fall-behind thresholds.
+- **Accessibility:** VoiceOver and larger text sizes.
+- **Minimum iOS version:** the location API needs iOS 17. Decide whether older iPhones are supported.
+- **Hungarian translation**, in addition to English and German.
+- **Beta testing** through TestFlight: who tests, and how feedback is collected.
