@@ -54,15 +54,17 @@ Falling behind is measured as a **time gap**: *how long ago the leader was where
 
 ### Time-gap calculation
 
-1. **Leader trail:** the leader's phone records a breadcrumb point every 10–20 m, each with position and time `(lat, lon, t)`.
+1. **Leader trail:** the leader's phone records a breadcrumb point every 10–20 m. Each point stores a sequence number, position, time, and the leader's **total moving time so far** (moving seconds since the ride started): `(seq, lat, lon, t, moving)`.
 2. **Match:** each member's position is matched to the nearest point on the trail, within a corridor of about 40 m plus the GPS accuracy.
 3. **Leader passing time:** interpolate between the time stamps of the two trail points either side of the match. Example: 40 % of the way between 10:00:00 and 10:00:05 gives 10:00:02.
 4. **Gap:** the leader's **moving time** since that passing time. Time the leader spends stopped (traffic lights, fuel stops) is not counted, so a stopped leader doesn't make the whole group "behind".
 
 ```
-t_pass = interpolated time of the leader at the member's matched point
-gap    = leader's moving time between t_pass and the leader's latest trail point
+moving_at_match = interpolated total moving time at the member's matched point
+gap             = leader's latest total moving time − moving_at_match
 ```
+
+Because each point carries its own running total, deleting old points never changes the result (see "Deleting old breadcrumbs").
 
 - **No clock synchronisation needed:** both times come from the leader's own trail. Each phone separately tracks how long since the leader's last update; if that is too old, alerts pause.
 - **Why not distance ÷ speed:** average speed jumps around with traffic, so it gives noisy results. The trail's time stamps record what actually happened on that road.
@@ -92,12 +94,45 @@ gap    = leader's moving time between t_pass and the leader's latest trail point
 - **Leader loses signal** (e.g. in a tunnel): alerts pause. If the leader is gone for more than 2 minutes, leadership passes to the next member (see 5).
 - **Leadership handover:** the old trail stays in use until the new leader's trail is about 200 m long.
 
+### Deleting old breadcrumbs
+
+Memory is not the reason to delete: 20 km of trail is only about 1,300 points, roughly 40 KB. Deleting matters for **correctness**, because old points on loops and out-and-back roads cause wrong matches, and for **privacy**, because data nobody needs should not exist.
+
+**Main rule: delete everything behind the rearmost member.**
+
+```
+prune point = earliest matched position of any member − safety buffer (about 500 m or 1 min of moving time)
+```
+
+The trail is therefore only as long as the convoy is spread out, normally a few hundred metres to a few km.
+
+**Members not on the trail:**
+
+| Member state | Keeps the trail from… |
+| :--- | :--- |
+| OK / Behind | their current matched position |
+| Off route | the point where they left the trail, so they can find their way back |
+| No signal | their last matched position, for up to about 30 min |
+| Joining route, or left the ride | does not keep the trail |
+
+**Hard limit:** the trail never exceeds about **20 km or 60 min** of the leader's moving time. If this limit removes the part a member is still on, that member becomes **Lost**, and in the later version gets "Navigate to leader". A member who is very far away, or whose phone died, can't keep hours of route alive.
+
+**Keeping phones in step:**
+- The **leader's phone decides** what is deleted. It broadcasts a short message, "trail starts at #1834", and every phone drops the earlier points.
+- Late joiners receive only the current trail.
+- If the leader's app crashes or restarts, it asks a member for the trail back, since every member has a copy.
+
+**Other deletions:**
+- **Leadership handover:** the old leader's trail is deleted once the new leader's trail is usable (about 200 m).
+- **Ride end:** every trail is deleted on every phone. Nothing is stored on the server.
+- **Plus ride history** is unaffected. It is the user's **own** recorded route, saved on their phone only if they turn it on, not the leader's breadcrumbs.
+
 ### Location data
 
 - Positions are read with `CLLocationUpdate.liveUpdates` (iOS 17+). Background tracking uses `CLBackgroundActivitySession` with "While Using" permission, so "Always" permission is not needed (to verify in the prototype).
 - **Adaptive send rate:** every 2–3 s or every 20–30 m, whichever comes first. Much less often when stopped.
 - Positions go over the LiveKit data channel in unreliable mode, because only the newest position matters. Each update is about 40 bytes.
-- The trail is sent piece by piece, simplified, and capped at about the last 20 km. A late joiner receives the full trail on joining.
+- The trail is sent piece by piece and simplified. Old points are deleted as described in "Deleting old breadcrumbs". A late joiner receives the current trail on joining.
 - The map camera follows automatically and fits the leader plus all members, so nobody needs to zoom while driving. Alerts are spoken, so nobody needs to look at the map.
 - Location is shared **only during an active ride** and only with that ride's members. Nothing is stored on the server; trails are deleted when the ride ends.
 - Map provider: Apple MapKit in v0.3, behind an interface. MapLibre with self-hosted map data is an option later, for Android, the web dashboard and exact theme colours.
